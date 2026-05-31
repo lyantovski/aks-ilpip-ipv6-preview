@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: root-hostnetwork-ssh
+  labels:
+    app: root-hostnetwork-ssh
+spec:
+  restartPolicy: Always
+  hostNetwork: true
+  dnsPolicy: ClusterFirstWithHostNet
+  containers:
+    - name: debug-ssh
+      image: ubuntu:24.04
+      imagePullPolicy: IfNotPresent
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        allowPrivilegeEscalation: true
+      ports:
+        - containerPort: 2222
+          hostPort: 2222
+          name: ssh
+          protocol: TCP
+      command:
+        - /bin/bash
+        - -lc
+      args:
+        - |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends openssh-server curl iproute2 iputils-ping net-tools procps vim
+          mkdir -p /run/sshd
+          echo 'root:RootPassw0rd!' | chpasswd
+          sed -ri 's/^#?PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
+          sed -ri 's/^#?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
+          sed -ri 's/^#?KbdInteractiveAuthentication.*/KbdInteractiveAuthentication no/' /etc/ssh/sshd_config
+          if ! grep -q '^Port 2222$' /etc/ssh/sshd_config; then
+            echo 'Port 2222' >> /etc/ssh/sshd_config
+          fi
+          if ! grep -q '^UsePAM no$' /etc/ssh/sshd_config; then
+            echo 'UsePAM no' >> /etc/ssh/sshd_config
+          fi
+          exec /usr/sbin/sshd -D -e
